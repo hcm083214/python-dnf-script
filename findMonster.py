@@ -1,15 +1,39 @@
 import cv2 as cv
 import numpy as np
-from util import cv_show , read_image , nothing
+from util import cv_show , read_image , nothing,cv_show_await,merge_images_with_white_gap
 
-image_path = "./image/4.png"
+image_path = "./image/2.png"
 def main_findMonster():
+    """
+    主函数：用于检测图像中的特定目标（如怪物）
     
-    target_bgr = read_image(image_path)  # 读取为BGR三通道
+    该函数读取图像，将其从BGR颜色空间转换为HSV颜色空间，
+    然后使用预定义的HSV范围创建阈值掩码，以识别图像中的特定目标。
+    最后，使用形态学处理和轮廓检测来定位目标，并显示结果图像。
+    """
+    
+    # 读取目标图像，图像为BGR三通道格式
+    target_bgr = read_image(image_path)
+    
+    # 将图像从BGR颜色空间转换为HSV颜色空间
     target_hsv = cv.cvtColor(target_bgr, cv.COLOR_BGR2HSV)
-    threshold_mask = cv.inRange(target_hsv, (0, 180, 150), (10, 255, 255))
+    
+    # 创建两个阈值掩码，分别针对HSV颜色空间中的两个不同范围
+    # 这是为了更好地检测图像中的特定颜色（如红色）
+    threshold_mask1 = cv.inRange(target_hsv, (0, 180, 150), (10, 255, 255))
+    threshold_mask2 = cv.inRange(target_hsv, (175, 180, 150), (180, 255, 255))
+    
+    # 将两个阈值掩码合并，以覆盖更广的颜色范围
+    threshold_mask = threshold_mask1 + threshold_mask2
+    
+    # 设置形态学处理的核
     kernel = setKernel()
-    findMonster(target_bgr,threshold_mask,kernel)
+    
+    # 调用findMonster函数，在目标图像中使用阈值掩码和核来检测和定位目标
+    display_img = findMonster(target_bgr, threshold_mask, kernel)
+    
+    # 显示处理后的图像，并等待用户按键
+    cv_show_await("display_img", display_img)
 
 def create_trackbar():
     cv.namedWindow('Adjust HSV Thresholds')
@@ -55,18 +79,17 @@ def test_findMonster():
     cv.waitKey(1)  # 防止某些系统残留窗口
 
 def findMonster(target_bgr,mask, kernel):
-    cv_show('mask_before', mask)
+
     # 形态学操作
-    mask = cv.morphologyEx(mask, cv.MORPH_CLOSE, kernel)
-    mask = cv.dilate(mask, kernel, iterations=2)
-    cv_show('mask_after', mask)
+    mask1 = cv.morphologyEx(mask, cv.MORPH_CLOSE, kernel)
+    mask2 = cv.dilate(mask1, kernel, iterations=2)
     # 显示拼接图
     target_gray = cv.cvtColor(target_bgr, cv.COLOR_BGR2GRAY)
-    combined = np.hstack((target_gray, mask))
-    # cv_show('Combined View', combined)
-
+    combined = merge_images_with_white_gap([target_gray, mask, mask1, mask2], gap=10, scaling=0.2)
+    # cv_show('Combined Image', combined)
+    
     # 轮廓检测与标记
-    contours, _ = cv.findContours(mask, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE)
+    contours, _ = cv.findContours(mask2, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE)
     display_img = target_bgr.copy()
 
     for cnt in contours:
@@ -75,3 +98,4 @@ def findMonster(target_bgr,mask, kernel):
             cv.rectangle(display_img, (x, y-5), (x + w, y), (255, 0, 0), 2)
 
     cv_show('Result', display_img)
+    return display_img
